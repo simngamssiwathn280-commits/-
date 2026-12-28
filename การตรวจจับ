@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b1020" />
+  <title>Hand Object Lab — หยิบวัตถุด้วยมือจริง</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #090d18;
+      --panel: rgba(18, 25, 43, .88);
+      --panel-2: rgba(26, 35, 57, .82);
+      --line: rgba(175, 196, 255, .13);
+      --muted: #91a0bd;
+      --text: #edf3ff;
+      --cyan: #5ee7e1;
+      --blue: #7da7ff;
+      --purple: #b79aff;
+      --green: #8df0b5;
+      --orange: #ffc47a;
+      --danger: #ff9d9d;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      background:
+        radial-gradient(900px 550px at 5% -10%, rgba(68, 107, 210, .22), transparent 60%),
+        radial-gradient(700px 450px at 100% 0%, rgba(104, 77, 187, .18), transparent 58%),
+        var(--bg);
+    }
+    .app { width: min(1320px, calc(100% - 36px)); margin: 0 auto; padding: 28px 0 42px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 22px; }
+    .brand { display: flex; align-items: center; gap: 13px; }
+    .brand-mark {
+      width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px;
+      background: linear-gradient(145deg, rgba(94,231,225,.22), rgba(125,167,255,.18));
+      border: 1px solid rgba(130, 218, 255, .22); box-shadow: 0 8px 28px rgba(41, 112, 177, .15);
+      font-size: 22px;
+    }
+    h1 { margin: 0; font-size: clamp(20px, 3vw, 27px); letter-spacing: -.7px; font-weight: 750; }
+    .subtitle { color: var(--muted); margin-top: 3px; font-size: 13px; }
+    .live-badge { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: rgba(17, 25, 43, .75); padding: 9px 13px; border-radius: 999px; color: #bdc9df; font-size: 12px; white-space: nowrap; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #64738d; box-shadow: 0 0 0 4px rgba(100,115,141,.12); }
+    .live-badge.active .dot { background: var(--green); box-shadow: 0 0 0 4px rgba(141,240,181,.12); }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 18px; align-items: stretch; }
+    .stage-card, .panel { border: 1px solid var(--line); background: var(--panel); border-radius: 22px; box-shadow: 0 20px 55px rgba(0,0,0,.22); overflow: hidden; }
+    .stage-top { display: flex; align-items: center; justify-content: space-between; padding: 15px 18px; border-bottom: 1px solid var(--line); gap: 12px; }
+    .stage-title { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 650; }
+    .stage-title .camera-icon { color: var(--cyan); font-size: 16px; }
+    .stage-hint { color: var(--muted); font-size: 11px; }
+    .stage {
+      position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 330px; max-height: 690px;
+      background: radial-gradient(ellipse at 50% 55%, rgba(42, 60, 91, .5), rgba(10, 16, 29, .96) 72%);
+      overflow: hidden;
+    }
+    .stage::before {
+      content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2; opacity: .12;
+      background-image: linear-gradient(rgba(164,190,255,.14) 1px, transparent 1px), linear-gradient(90deg, rgba(164,190,255,.14) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: linear-gradient(to bottom, transparent, black 18%, black 82%, transparent);
+    }
+    #camera, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+    #camera { display: none; }
+    #camera.ready { display: block; }
+    #overlay { z-index: 3; pointer-events: none; }
+    .placeholder { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 28px; z-index: 1; }
+    .placeholder-inner { max-width: 380px; }
+    .camera-art { width: 78px; height: 78px; border: 1px solid rgba(126,166,255,.3); border-radius: 24px; display: grid; place-items: center; margin: 0 auto 18px; font-size: 32px; color: var(--cyan); background: rgba(83,125,206,.10); box-shadow: 0 0 55px rgba(83,125,206,.12); }
+    .placeholder h2 { font-size: 19px; margin: 0 0 8px; }
+    .placeholder p { color: var(--muted); font-size: 13px; line-height: 1.7; margin: 0 0 18px; }
+    .stage-footer { position: absolute; z-index: 4; left: 15px; right: 15px; bottom: 14px; display: flex; justify-content: space-between; align-items: end; gap: 10px; pointer-events: none; }
+    .hint-pill, .gesture-pill { border: 1px solid rgba(191,211,255,.15); background: rgba(8,13,24,.68); backdrop-filter: blur(10px); border-radius: 999px; padding: 8px 11px; font-size: 11px; color: #d4def2; }
+    .gesture-pill { color: var(--cyan); }
+    .stage-card-bottom { padding: 14px 17px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    .status-line { display: flex; align-items: center; gap: 9px; font-size: 12px; color: #c8d4e9; }
+    .status-icon { width: 25px; height: 25px; border-radius: 9px; display: grid; place-items: center; background: rgba(125,167,255,.12); color: var(--blue); }
+    .status-line small { color: var(--muted); display: block; font-size: 10px; margin-top: 2px; }
+    .fps { color: #8291ac; font-size: 10px; white-space: nowrap; }
+    .side { display: flex; flex-direction: column; gap: 14px; }
+    .panel { padding: 17px; }
+    .panel h3 { margin: 0 0 5px; font-size: 14px; letter-spacing: -.2px; }
+    .panel-desc { color: var(--muted); font-size: 11px; line-height: 1.55; margin-bottom: 15px; }
+    .button-stack { display: grid; gap: 9px; }
+    button { border: 0; font: inherit; cursor: pointer; transition: transform .16s ease, filter .16s ease, background .16s ease; }
+    button:hover { filter: brightness(1.09); }
+    button:active { transform: translateY(1px) scale(.99); }
+    button:disabled { opacity: .55; cursor: wait; }
+    .btn { border-radius: 12px; padding: 12px 13px; color: #08101b; font-size: 12px; font-weight: 750; display: flex; align-items: center; justify-content: center; gap: 9px; }
+    .btn-primary { background: linear-gradient(105deg, #8df0d6, #80c7ff); box-shadow: 0 8px 22px rgba(94,231,225,.12); }
+    .btn-triangle { background: linear-gradient(105deg, #d4c0ff, #a9baff); }
+    .btn-square { background: linear-gradient(105deg, #ffdaa3, #ffb9a5); }
+    .btn-ghost { color: #cad5e9; background: rgba(128,150,194,.10); border: 1px solid var(--line); }
+    .shortcut { font-size: 10px; color: var(--muted); text-align: center; margin-top: 11px; }
+    .divider { height: 1px; background: var(--line); margin: 15px 0; }
+    .steps { display: grid; gap: 12px; }
+    .step { display: grid; grid-template-columns: 25px 1fr; gap: 9px; align-items: start; }
+    .step-num { width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; color: var(--cyan); font-weight: 750; font-size: 10px; background: rgba(94,231,225,.10); border: 1px solid rgba(94,231,225,.13); }
+    .step strong { display: block; font-size: 11px; margin: 1px 0 3px; }
+    .step span { display: block; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    .objects-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .count { color: var(--cyan); font-size: 11px; font-weight: 700; }
+    .object-list { display: grid; gap: 8px; }
+    .object-row { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 9px 10px; background: rgba(130,151,196,.07); border: 1px solid rgba(175,196,255,.08); border-radius: 10px; font-size: 11px; }
+    .object-name { display: flex; align-items: center; gap: 8px; color: #d8e2f4; }
+    .object-symbol { width: 21px; height: 21px; display: grid; place-items: center; font-size: 14px; }
+    .object-state { color: var(--muted); font-size: 10px; }
+    .empty-list { color: var(--muted); font-size: 11px; padding: 12px 3px; }
+    .footnote { color: #74839d; font-size: 10px; text-align: center; line-height: 1.6; margin-top: 18px; }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 16px); opacity: 0; z-index: 20; padding: 11px 15px; background: #17233b; border: 1px solid rgba(146,180,255,.25); color: #e7f0ff; border-radius: 12px; font-size: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.35); transition: .25s ease; pointer-events: none; }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    @media (max-width: 900px) { .workspace { grid-template-columns: 1fr; } .side { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); } .side .panel:last-child { grid-column: 1 / -1; } }
+    @media (max-width: 620px) { .app { width: min(100% - 20px, 1320px); padding-top: 16px; } header { align-items: flex-start; } .live-badge { padding: 8px 10px; font-size: 10px; } .stage { min-height: 250px; } .stage-hint { display: none; } .side { display: flex; } .stage-footer { left: 9px; right: 9px; bottom: 9px; } .hint-pill, .gesture-pill { font-size: 9px; padding: 7px 9px; } }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div class="brand">
+        <div class="brand-mark">✋</div>
+        <div>
+          <h1>Hand Object Lab</h1>
+          <div class="subtitle">จำลองการหยิบวัตถุด้วยมือจริงผ่านกล้อง</div>
+        </div>
+      </div>
+      <div class="live-badge" id="liveBadge"><span class="dot"></span><span id="liveText">กล้องยังไม่ทำงาน</span></div>
+    </header>
+    <section class="workspace">
+      <div class="stage-card">
+        <div class="stage-top">
+          <div class="stage-title"><span class="camera-icon">◉</span> พื้นที่จำลองการหยิบ</div>
+          <div class="stage-hint">ยื่นมือให้อยู่ในกรอบกล้อง · ใช้มือข้างเดียวก่อน</div>
+        </div>
+        <div class="stage" id="stage">
+          <video id="camera" playsinline muted></video>
+          <canvas id="overlay"></canvas>
+          <div class="placeholder" id="placeholder">
+            <div class="placeholder-inner">
+              <div class="camera-art">◉</div>
+              <h2>เริ่มต้นใช้งานกล้อง</h2>
+              <p>เปิดกล้องเพื่อให้ระบบตรวจจับมือ จากนั้นจีบนิ้วโป้งกับนิ้วชี้ใกล้วัตถุเพื่อหยิบและยกขึ้น</p>
+              <button class="btn btn-primary" id="startBtn">เปิดกล้องและเริ่มใช้งาน <span>→</span></button>
+            </div>
+          </div>
+          <div class="stage-footer">
+            <div class="hint-pill" id="handHint">✋ รอการตรวจจับมือ</div>
+            <div class="gesture-pill" id="gestureHint">🤏 จีบนิ้วเพื่อหยิบ</div>
+          </div>
+        </div>
+        <div class="stage-card-bottom">
+          <div class="status-line">
+            <div class="status-icon" id="statusIcon">◎</div>
+            <div><span id="statusText">พร้อมเริ่มต้น</span><small id="statusSub">กดปุ่มเปิดกล้องเพื่อเริ่ม</small></div>
+          </div>
+          <div class="fps" id="fpsText">HAND TRACKING · OFF</div>
+        </div>
+      </div>
+      <aside class="side">
+        <section class="panel">
+          <h3>เรียกวัตถุ</h3>
+          <div class="panel-desc">สร้างโมเดลลงในฉาก แล้วใช้มือจริงหยิบวัตถุเหล่านี้</div>
+          <div class="button-stack">
+            <button class="btn btn-triangle" id="addTriangle"><span>△</span> เรียกสามเหลี่ยม</button>
+            <button class="btn btn-square" id="addSquare"><span>▢</span> เรียกสี่เหลี่ยม</button>
+            <button class="btn btn-ghost" id="clearBtn">ล้างวัตถุทั้งหมด</button>
+          </div>
+          <div class="shortcut">วัตถุจะปรากฏบริเวณด้านล่างของภาพกล้อง</div>
+        </section>
+        <section class="panel">
+          <h3>วิธีหยิบวัตถุ</h3>
+          <div class="panel-desc">ระบบใช้การจีบนิ้วโป้งและนิ้วชี้เพื่อเริ่มจับ</div>
+          <div class="steps">
+            <div class="step"><div class="step-num">1</div><div><strong>วางมือใกล้วัตถุ</strong><span>ให้เห็นปลายนิ้วทั้งสองในภาพกล้อง</span></div></div>
+            <div class="step"><div class="step-num">2</div><div><strong>จีบนิ้วโป้ง + นิ้วชี้</strong><span>แตะปลายนิ้วเข้าหากันตรงบริเวณวัตถุ</span></div></div>
+            <div class="step"><div class="step-num">3</div><div><strong>ยกมือขึ้น</strong><span>วัตถุจะขยับตามจุดที่กำลังจีบนิ้ว</span></div></div>
+            <div class="step"><div class="step-num">4</div><div><strong>คลายนิ้วเพื่อปล่อย</strong><span>วัตถุจะหยุดอยู่ ณ ตำแหน่งใหม่</span></div></div>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="objects-head"><h3>วัตถุในฉาก</h3><span class="count" id="objectCount">0 ชิ้น</span></div>
+          <div class="object-list" id="objectList"><div class="empty-list">ยังไม่มีวัตถุ · ลองเรียกสามเหลี่ยมหรือสี่เหลี่ยม</div></div>
+        </section>
+      </aside>
+    </section>
+    <div class="footnote">การตรวจจับมือทำงานภายในเบราว์เซอร์ · ต้องอนุญาตการใช้กล้อง · แนะนำให้ใช้ Chrome หรือ Edge</div>
+  </main>
+  <div class="toast" id="toast"></div>
+  <script>
+    (() => {
+      const video = document.getElementById('camera');
+      const canvas = document.getElementById('overlay');
+      const ctx = canvas.getContext('2d');
+      const placeholder = document.getElementById('placeholder');
+      const startBtn = document.getElementById('startBtn');
+      const liveBadge = document.getElementById('liveBadge');
+      const liveText = document.getElementById('liveText');
+      const statusText = document.getElementById('statusText');
+      const statusSub = document.getElementById('statusSub');
+      const statusIcon = document.getElementById('statusIcon');
+      const handHint = document.getElementById('handHint');
+      const gestureHint = document.getElementById('gestureHint');
+      const fpsText = document.getElementById('fpsText');
+      const objectList = document.getElementById('objectList');
+      const objectCount = document.getElementById('objectCount');
+      const toastEl = document.getElementById('toast');
+      let stream = null;
+      let hands = null;
+      let animationId = null;
+      let processing = false;
+      let lastResultAt = 0;
+      let fps = 0;
+      let lastFpsAt = performance.now();
+      let frames = 0;
+      let hand = null;
+      let pinching = false;
+      let grabbed = null;
+      let objects = [];
+      let nextId = 1;
+      let toastTimer = null;
+      let viewWidth = 1280;
+      let viewHeight = 720;
+      let lastPinchRatio = null;
+      const HAND_LINKS = [
+        [0,1],[1,2],[2,3],[3,4], [0,5],[5,6],[6,7],[7,8],
+        [5,9],[9,10],[10,11],[11,12], [9,13],[13,14],[14,15],[15,16],
+        [13,17],[17,18],[18,19],[19,20],[0,17]
+      ];
+      function setStatus(title, sub, icon = '◎') {
+        statusText.textContent = title;
+        statusSub.textContent = sub;
+        statusIcon.textContent = icon;
+      }
+      function showToast(message) {
+        toastEl.textContent = message;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1900);
+      }
+      function resizeCanvas() {
+        const oldWidth = viewWidth;
+        const oldHeight = viewHeight;
+        if (video.videoWidth && video.videoHeight) {
+          viewWidth = video.videoWidth;
+          viewHeight = video.videoHeight;
+          canvas.width = viewWidth;
+          canvas.height = viewHeight;
+        } else {
+          const rect = document.getElementById('stage').getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = Math.round(rect.width * dpr);
+          canvas.height = Math.round(rect.height * dpr);
+          viewWidth = canvas.width;
+          viewHeight = canvas.height;
+        }
+        // Keep already-created objects in the same relative place if the camera uses another resolution.
+        if (oldWidth > 0 && oldHeight > 0 && (oldWidth !== viewWidth || oldHeight !== viewHeight)) {
+          const sx = viewWidth / oldWidth;
+          const sy = viewHeight / oldHeight;
+          for (const obj of objects) { obj.x *= sx; obj.y *= sy; obj.lift *= sy; }
+        }
+      }
+      function unit() { return Math.min(viewWidth, viewHeight) / 720; }
+      function pointDistance(a, b) {
+        const dx = a.x - b.x, dy = a.y - b.y;
+        return Math.hypot(dx, dy);
+      }
+      function updateObjectList() {
+        objectCount.textContent = `${objects.length} ชิ้น`;
+        if (!objects.length) {
+          objectList.innerHTML = '<div class="empty-list">ยังไม่มีวัตถุ · ลองเรียกสามเหลี่ยมหรือสี่เหลี่ยม</div>';
+          return;
+        }
+        objectList.innerHTML = objects.map(obj => {
+          const name = obj.type === 'triangle' ? 'สามเหลี่ยม' : 'สี่เหลี่ยม';
+          const symbol = obj.type === 'triangle' ? '△' : '▢';
+          const state = grabbed && grabbed.obj.id === obj.id ? 'กำลังถืออยู่' : 'พร้อมหยิบ';
+          return `<div class="object-row"><span class="object-name"><span class="object-symbol">${symbol}</span>${name} #${obj.id}</span><span class="object-state">${state}</span></div>`;
+        }).join('');
+      }
+      function spawnObject(type) {
+        const margin = viewWidth * .12;
+        const sameType = objects.filter(o => o.type === type).length;
+        const spread = (sameType % 4) * Math.min(85 * unit(), viewWidth * .08);
+        const centerOffset = (objects.length % 2 === 0 ? -1 : 1) * Math.min(52 * unit(), viewWidth * .055);
+        const obj = {
+          id: nextId++, type,
+          x: Math.max(margin, Math.min(viewWidth - margin, viewWidth * .5 + centerOffset + spread)),
+          y: viewHeight * .72 - (sameType % 3) * Math.min(62 * unit(), viewHeight * .08),
+          lift: 0,
+          angle: (Math.random() - .5) * .16,
+          pulse: Math.random() * Math.PI * 2
+        };
+        objects.push(obj);
+        updateObjectList();
+        showToast(type === 'triangle' ? 'เรียกสามเหลี่ยมแล้ว' : 'เรียกสี่เหลี่ยมแล้ว');
+      }
+      function drawObject(obj, time) {
+        const s = 43 * unit();
+        const lift = obj.lift || 0;
+        const y = obj.y - lift;
+        const scale = 1 + Math.min(lift / (viewHeight * .8), .13);
+        const r = s * scale;
+        const isTriangle = obj.type === 'triangle';
+        const active = grabbed && grabbed.obj.id === obj.id;
+        const pulse = active ? 1 + Math.sin(time / 90) * .025 : 1;
+        // soft ground shadow: stays below the lifted model
+        ctx.save();
+        ctx.globalAlpha = Math.max(.12, .28 - lift / (viewHeight * .8));
+        ctx.fillStyle = '#020611';
+        ctx.filter = 'blur(9px)';
+        ctx.beginPath();
+        ctx.ellipse(obj.x, obj.y + r * .62, r * .82, r * .24, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        ctx.translate(obj.x, y);
+        ctx.rotate(obj.angle + (active ? Math.sin(time / 300) * .035 : 0));
+        ctx.scale(scale * pulse, scale * pulse);
+        ctx.shadowColor = active ? 'rgba(94,231,225,.55)' : (isTriangle ? 'rgba(183,154,255,.30)' : 'rgba(255,196,122,.26)');
+        ctx.shadowBlur = active ? 27 : 17;
+        const grad = ctx.createLinearGradient(-r, -r, r, r);
+        if (isTriangle) {
+          grad.addColorStop(0, '#f0e8ff'); grad.addColorStop(.48, '#b8a2ff'); grad.addColorStop(1, '#7b8fe9');
+        } else {
+          grad.addColorStop(0, '#fff0d2'); grad.addColorStop(.48, '#ffc58f'); grad.addColorStop(1, '#ef8f9c');
+        }
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = active ? '#b7fff3' : 'rgba(255,255,255,.82)';
+        ctx.lineWidth = active ? 3 : 2;
+        ctx.beginPath();
+        if (isTriangle) {
+          ctx.moveTo(0, -r * 1.1); ctx.lineTo(r * 1.03, r * .82); ctx.lineTo(-r * 1.03, r * .82); ctx.closePath();
+        } else {
+          const side = r * 1.63;
+          const rr = r * .18;
+          ctx.roundRect(-side/2, -side/2, side, side, rr);
+        }
+        ctx.fill(); ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(255,255,255,.26)';
+        ctx.beginPath();
+        if (isTriangle) { ctx.moveTo(-r*.45, r*.45); ctx.lineTo(0, -r*.68); ctx.lineTo(r*.38, -r*.03); ctx.closePath(); }
+        else { ctx.roundRect(-r*.52, -r*.52, r*.64, r*.23, r*.1); }
+        ctx.fill();
+        ctx.restore();
+        if (active) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(94,231,225,.8)'; ctx.lineWidth = 2 * unit(); ctx.setLineDash([5*unit(), 6*unit()]);
+          ctx.beginPath(); ctx.arc(obj.x, y, r * 1.42, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+        }
+      }
+      function drawHand(landmarks) {
+        if (!landmarks) return;
+        ctx.save();
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = pinching ? 'rgba(94,231,225,.92)' : 'rgba(125,167,255,.78)';
+        ctx.lineWidth = Math.max(2.5 * unit(), 1.5);
+        for (const [a,b] of HAND_LINKS) {
+          ctx.beginPath(); ctx.moveTo(landmarks[a].x * viewWidth, landmarks[a].y * viewHeight);
+          ctx.lineTo(landmarks[b].x * viewWidth, landmarks[b].y * viewHeight); ctx.stroke();
+        }
+        for (let i = 0; i < landmarks.length; i++) {
+          const p = landmarks[i];
+          const isTip = [4,8,12,16,20].includes(i);
+          ctx.beginPath(); ctx.arc(p.x * viewWidth, p.y * viewHeight, (isTip ? 5 : 2.7) * unit(), 0, Math.PI * 2);
+          ctx.fillStyle = (i === 4 || i === 8) ? (pinching ? '#5ee7e1' : '#ffffff') : 'rgba(188,211,255,.9)';
+          ctx.fill();
+        }
+        const a = landmarks[4], b = landmarks[8];
+        ctx.beginPath(); ctx.moveTo(a.x*viewWidth, a.y*viewHeight); ctx.lineTo(b.x*viewWidth, b.y*viewHeight);
+        ctx.strokeStyle = pinching ? '#5ee7e1' : 'rgba(255,255,255,.68)'; ctx.lineWidth = 2.5 * unit(); ctx.stroke();
+        const midX = (a.x+b.x)*.5*viewWidth, midY = (a.y+b.y)*.5*viewHeight;
+        ctx.beginPath(); ctx.arc(midX, midY, (pinching ? 10 : 6) * unit(), 0, Math.PI*2);
+        ctx.fillStyle = pinching ? 'rgba(94,231,225,.23)' : 'rgba(255,255,255,.18)'; ctx.fill();
+        ctx.strokeStyle = pinching ? '#5ee7e1' : '#ffffff'; ctx.lineWidth = 2 * unit(); ctx.stroke();
+        ctx.restore();
+      }
+      function processHand(landmarks) {
+        hand = landmarks;
+        const thumb = landmarks[4], index = landmarks[8];
+        const pinchMid = { x: (thumb.x + index.x) * .5 * viewWidth, y: (thumb.y + index.y) * .5 * viewHeight };
+        const pinchDistance = pointDistance(thumb, index);
+        const palmSize = Math.max(pointDistance(landmarks[0], landmarks[9]), .0001);
+        const ratio = pinchDistance / palmSize;
+        lastPinchRatio = ratio;
+        if (!pinching && ratio < .36) pinching = true;
+        else if (pinching && ratio > .58) pinching = false;
+        if (pinching) {
+          if (!grabbed) {
+            const maxDistance = Math.min(viewWidth, viewHeight) * .115;
+            let nearest = null, nearestDistance = Infinity;
+            for (const obj of objects) {
+              const d = Math.hypot(obj.x - pinchMid.x, (obj.y - obj.lift) - pinchMid.y);
+              if (d < maxDistance && d < nearestDistance) { nearest = obj; nearestDistance = d; }
+            }
+            if (nearest) {
+              grabbed = {
+                obj: nearest,
+                offsetX: nearest.x - pinchMid.x,
+                offsetY: nearest.y - pinchMid.y,
+                startPinchY: pinchMid.y,
+                startObjY: nearest.y,
+                lifted: false
+              };
+              setStatus('จับวัตถุแล้ว', 'ยกมือขึ้นเพื่อยกวัตถุ', '✊');
+              handHint.textContent = '✊ กำลังจับวัตถุ';
+              showToast('จับวัตถุสำเร็จ');
+              updateObjectList();
+            }
+          }
+          if (grabbed) {
+            const obj = grabbed.obj;
+            obj.x = Math.max(22*unit(), Math.min(viewWidth - 22*unit(), pinchMid.x + grabbed.offsetX));
+            obj.y = Math.max(35*unit(), Math.min(viewHeight - 30*unit(), pinchMid.y + grabbed.offsetY));
+            const movedUp = grabbed.startPinchY - pinchMid.y;
+            obj.lift = Math.max(0, movedUp * .22);
+            if (!grabbed.lifted && movedUp > viewHeight * .045) {
+              grabbed.lifted = true;
+              setStatus('ยกวัตถุขึ้นแล้ว', 'ระบบตรวจพบการเคลื่อนมือขึ้นด้านบน', '⬆');
+              showToast('ตรวจพบการยกวัตถุแล้ว');
+            } else if (!grabbed.lifted) {
+              setStatus('กำลังจับวัตถุ', 'จีบนิ้วค้างไว้ แล้วขยับมือเพื่อเคลื่อนย้าย', '✊');
+            }
+            handHint.textContent = grabbed.lifted ? '⬆ ยกวัตถุอยู่' : '✊ กำลังจับวัตถุ';
+            gestureHint.textContent = '🤏 จับอยู่ · คลายนิ้วเพื่อปล่อย';
+          } else {
+            setStatus('กำลังจีบนิ้ว', 'เลื่อนจุดจีบนิ้วไปอยู่ใกล้วัตถุ', '🤏');
+            handHint.textContent = '🤏 พบการจีบนิ้ว';
+            gestureHint.textContent = 'เลื่อนไปที่วัตถุเพื่อหยิบ';
+          }
+        } else {
+          if (grabbed) {
+            grabbed.obj.lift = 0;
+            grabbed = null;
+            setStatus('ปล่อยวัตถุแล้ว', 'วัตถุจะอยู่ที่ตำแหน่งล่าสุด', '✓');
+            showToast('ปล่อยวัตถุแล้ว');
+            updateObjectList();
+          } else {
+            setStatus('ตรวจพบมือแล้ว', 'จีบนิ้วโป้งกับนิ้วชี้เพื่อหยิบวัตถุ', '✋');
+          }
+          handHint.textContent = '✋ พบมือแล้ว';
+          gestureHint.textContent = '🤏 จีบนิ้วเพื่อหยิบ';
+        }
+      }
+      function onResults(results) {
+        const now = performance.now();
+        if (lastResultAt) {
+          frames++;
+          if (now - lastFpsAt >= 1000) {
+            fps = Math.round(frames * 1000 / (now - lastFpsAt));
+            frames = 0; lastFpsAt = now;
+            fpsText.textContent = `HAND TRACKING · ${fps} FPS`;
+          }
+        }
+        lastResultAt = now;
+        if (results.multiHandLandmarks && results.multiHandLandmarks.length) {
+          processHand(results.multiHandLandmarks[0]);
+        } else {
+          hand = null;
+          pinching = false;
+          lastPinchRatio = null;
+          if (grabbed) {
+            grabbed.obj.lift = 0;
+            grabbed = null;
+            updateObjectList();
+          }
+          handHint.textContent = '✋ ไม่พบมือในภาพ';
+          gestureHint.textContent = 'นำมือเข้ามาในกรอบกล้อง';
+          setStatus('กำลังค้นหามือ', 'ลองขยับมือให้อยู่กลางภาพและมีแสงเพียงพอ', '⌕');
+        }
+      }
+      function render(time) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (const obj of objects) drawObject(obj, time);
+        drawHand(hand);
+        animationId = requestAnimationFrame(render);
+      }
+      async function startCamera() {
+        if (stream) return;
+        startBtn.disabled = true;
+        startBtn.textContent = 'กำลังเปิดกล้อง...';
+        setStatus('กำลังเปิดกล้อง', 'โปรดอนุญาตการเข้าถึงกล้องเมื่อเบราว์เซอร์ถาม', '◌');
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('เบราว์เซอร์นี้ไม่รองรับกล้อง หรือหน้าเว็บไม่ได้เปิดผ่าน HTTPS/localhost');
+          }
+          if (typeof Hands === 'undefined') throw new Error('โหลดระบบตรวจจับมือไม่สำเร็จ โปรดตรวจสอบอินเทอร์เน็ตแล้วรีเฟรชหน้าเว็บ');
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }
+          });
+          video.srcObject = stream;
+          await new Promise((resolve) => {
+            if (video.readyState >= 1) return resolve();
+            video.onloadedmetadata = resolve;
+          });
+          await video.play();
+          resizeCanvas();
+          video.classList.add('ready');
+          placeholder.style.display = 'none';
+          liveBadge.classList.add('active');
+          liveText.textContent = 'กล้องกำลังทำงาน';
+          hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+          hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.65,
+            minTrackingConfidence: 0.6
+          });
+          hands.onResults(onResults);
+          setStatus('กล้องพร้อมแล้ว', 'ยกมือให้อยู่ในภาพเพื่อเริ่มตรวจจับ', '✓');
+          fpsText.textContent = 'HAND TRACKING · STARTING';
+          if (!objects.length) {
+            spawnObject('triangle');
+            spawnObject('square');
+          }
+          if (!animationId) render(performance.now());
+          detectLoop();
+          showToast('เปิดกล้องสำเร็จ · ลองจีบนิ้วเพื่อหยิบ');
+        } catch (error) {
+          console.error(error);
+          const message = error && error.name === 'NotAllowedError'
+            ? 'ไม่ได้รับอนุญาตให้ใช้กล้อง · กดอนุญาตในการตั้งค่าเว็บไซต์'
+            : (error.message || 'เปิดกล้องไม่สำเร็จ');
+          setStatus('เปิดกล้องไม่สำเร็จ', message, '!');
+          showToast(message);
+          if (stream) { stream.getTracks().forEach(track => track.stop()); stream = null; }
+          startBtn.disabled = false;
+          startBtn.textContent = 'ลองเปิดกล้องอีกครั้ง →';
+        }
+      }
+      async function detectLoop() {
+        if (!stream || !hands) return;
+        if (video.readyState >= 2 && !processing) {
+          processing = true;
+          try { await hands.send({ image: video }); }
+          catch (error) { console.warn('Hand tracking frame failed:', error); }
+          finally { processing = false; }
+        }
+        if (stream) requestAnimationFrame(detectLoop);
+      }
+      function clearObjects() {
+        objects = [];
+        grabbed = null;
+        pinching = false;
+        updateObjectList();
+        setStatus(stream ? 'ล้างวัตถุแล้ว' : 'พร้อมเริ่มต้น', stream ? 'เรียกวัตถุใหม่เพื่อเริ่มหยิบอีกครั้ง' : 'กดปุ่มเปิดกล้องเพื่อเริ่ม', '◎');
+        showToast('ล้างวัตถุทั้งหมดแล้ว');
+      }
+      startBtn.addEventListener('click', startCamera);
+      document.getElementById('addTriangle').addEventListener('click', () => spawnObject('triangle'));
+      document.getElementById('addSquare').addEventListener('click', () => spawnObject('square'));
+      document.getElementById('clearBtn').addEventListener('click', clearObjects);
+      window.addEventListener('resize', () => { if (stream) resizeCanvas(); });
+      window.addEventListener('beforeunload', () => {
+        if (stream) stream.getTracks().forEach(track => track.stop());
+        if (hands && hands.close) hands.close();
+        if (animationId) cancelAnimationFrame(animationId);
+      });
+      // Add a pair of sample objects before the camera starts.
+      spawnObject('triangle');
+      spawnObject('square');
+    })();
+  </script>
+</body>
+</html>
